@@ -600,6 +600,9 @@ function updateRail() {
     button.className = `rail-item state-${state}`;
     button.querySelector('.rail-status').textContent = railStatusLine(descriptor);
   });
+  // On a phone the rail is a row that scrolls sideways: keep the current step in view. (A wide screen has a column, so this does nothing there.)
+  const current = railButtons[currentScreen];
+  if (current && railItems.scrollWidth > railItems.clientWidth) railItems.scrollLeft = current.offsetLeft - (railItems.clientWidth - current.offsetWidth) / 2;
 }
 
 function updateFooter() {

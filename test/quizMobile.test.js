@@ -56,3 +56,22 @@ test('the review screen has an optional final thoughts box that is sent with the
   assert.match(app, /JSON\.stringify\(\{ answers, annotations: buildAnnotationsPayload\(\), \.\.\.finalThoughtsPayload\(\) \}\)/);
   assert.match(app, /\.\.\.finalThoughtsPayload\(\),\n\s+submittedAt/);
 });
+
+test('a long row of step marks scrolls so the current step is in view (phone rail)', () => {
+  const update = app.match(/function updateRail\(\) \{[\s\S]*?\n\}\n/)?.[0];
+  assert.ok(update, 'web/app.js must keep updateRail');
+  assert.match(update, /railItems\.scrollWidth > railItems\.clientWidth/);
+  assert.match(update, /railItems\.scrollLeft = current\.offsetLeft/);
+});
+
+test('a long unbroken string wraps instead of widening the question card past the screen', () => {
+  // Seen on an iPhone: a Source line holding a long file path made the card, the buttons and the page wider than the screen.
+  assert.match(withoutNarrow, /\.questions-pane, \.documents-pane \{ overflow-wrap: anywhere; \}/);
+  assert.match(withoutNarrow, /\.question-card \{[^}]*min-inline-size: 0;/);
+  assert.match(withoutNarrow, /\.option > \* \{ min-width: 0; \}/);   // the option's text is a flex item, so it may shrink below its longest word
+});
+
+test('a documents pane that has nothing to show stays out of the phone layout', () => {
+  // .documents-pane sets display: flex, which beats the hidden attribute; on a phone that left an empty 45vh block under the questions.
+  assert.match(narrowCss, /\.documents-pane\[hidden\] \{ display: none; \}/);
+});
