@@ -143,3 +143,17 @@ test('assembleAnnotations does not pollute Object.prototype for a "__proto__" qu
   // plain object on the page from then on.
   assert.equal(Object.hasOwn({}, 'options'), false);
 });
+
+test('assembleAnnotations carries a question description comment, keyed by block, beside prompt and options', () => {
+  const targets = new Map([
+    target(['description', 'question-id', '0-1'], 'First para.'),
+    target(['prompt', 'question-id'], 'which..?'),
+  ]);
+  const store = new Map([
+    [JSON.stringify(['description', 'question-id', '0-1']), [{ start: 0, end: 5, comment: 'why' }]],
+    [JSON.stringify(['prompt', 'question-id']), [{ start: 0, end: 8, comment: null }]],
+  ]);
+  assert.deepEqual(assembleAnnotations(store, targets), {
+    questions: { 'question-id': { prompt: '{==which..?==}', description: { '0-1': '{==First==}{>>why<<} para.' } } },
+  });
+});
