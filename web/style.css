@@ -43,6 +43,7 @@ body { margin: 0; }
 /* --- Content row ----------------------------------------------------------- */
 .content-row { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .questions-pane { flex: 1 1 auto; min-width: 0; max-width: 980px; margin: 0 auto; padding: clamp(20px, 4vw, 56px); overflow-y: auto; overscroll-behavior: contain; }
+.questions-pane, .documents-pane { overflow-wrap: anywhere; }
 h2 { margin-top: 0; font-size: 1.1rem; }
 .eyebrow { color: #467267; font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; margin: 0 0 8px; }
 .annotate-hint { margin: 0 0 18px; color: #7c8985; font-size: .8rem; }
@@ -66,6 +67,7 @@ legend { padding: 0 6px; font-size: 1.05rem; font-weight: 700; line-height: 1.4;
 .options { display: grid; gap: 8px; margin-top: 14px; }
 .option { display: flex; align-items: flex-start; gap: 10px; padding: 11px; border: 1px solid #dde5e1; border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
 .option:has(input:checked) { border-color: #4d7b6e; background: #f1f8f5; }
+.option > * { min-width: 0; }
 .option small { display: block; margin-top: 3px; color: #60706b; }
 textarea, .other-value { width: 100%; margin-top: 14px; padding: 10px; border: 1px solid #bfcac5; border-radius: 7px; background: #fff; color: inherit; font: inherit; }
 textarea { display: block; }
@@ -251,6 +253,7 @@ button.primary { background: #276755; color: #fff; }
      doesn't permanently eat ~45vh of a phone-sized screen; the toggle
      button adds/removes this class via applyDocPaneWidth(). */
   .documents-pane.collapsed { display: none; }
+  .documents-pane[hidden] { display: none; }
   .documents-pane-resizer { display: none; }
   #documents { height: auto; }
   .document-content { max-height: 55vh; }

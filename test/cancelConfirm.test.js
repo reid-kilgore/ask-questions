@@ -108,7 +108,8 @@ test('Cmd/Ctrl+Enter does nothing while the cancel question is open', () => {
 test('the page has no native dialog, and the question is a labelled group that starts hidden', () => {
   assert.doesNotMatch(app, /\b(window\.)?(confirm|alert|prompt)\(/);
   assert.match(html, /<div id="cancel-confirm" class="cancel-confirm" role="group" aria-labelledby="cancel-confirm-title" hidden>/);
-  assert.match(html, /Discard your answers\?[\s\S]*?id="cancel-confirm-yes"[^>]*>Confirm cancel<[\s\S]*?id="cancel-confirm-keep"[^>]*>Keep answering</);
+  // The question says plainly that Cancel closes the set for good and the asking session gets no answer (not only that answers are dropped).
+  assert.match(html, /Close this question set\?[\s\S]*?closes the set for good[\s\S]*?asked gets no answer[\s\S]*?id="cancel-confirm-yes"[^>]*>Confirm cancel<[\s\S]*?id="cancel-confirm-keep"[^>]*>Keep answering</);
   assert.match(html, /id="cancel"[^>]*aria-expanded="false" aria-controls="cancel-confirm"/);
   // Both buttons are type="button", so neither submits the form.
   assert.match(html, /<button type="button" id="cancel-confirm-keep"/);
