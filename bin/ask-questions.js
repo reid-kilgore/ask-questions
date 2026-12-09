@@ -8,8 +8,9 @@ import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import MarkdownIt from 'markdown-it';
-import { ContractError, parseArguments, resolveDocumentPath, validateAnnotations, validateAnswers, validateFinalThoughts, validatePayload } from '../lib/contract.js';
+import { ContractError, FEATURES, parseArguments, resolveDocumentPath, validateAnnotations, validateAnswers, validateFinalThoughts, validatePayload } from '../lib/contract.js';
 import { installBlockAnchors } from '../lib/blockAnchor.js';
+import { createFieldMarkdown, renderFieldDescription, renderFieldSource } from '../lib/fieldMarkdown.js';
 import { createImageRegistry, installDiagramFences, localizeImages } from '../lib/pictures.js';
 import { readPresence, refusalMessage } from '../lib/presence.js';
 
@@ -19,6 +20,7 @@ const markdown = new MarkdownIt({ html: false, linkify: true, typographer: true 
 const defaultLinkOpen = markdown.renderer.rules.link_open ?? ((tokens, index, options, _environment, self) => self.renderToken(tokens, index, options));
 installBlockAnchors(markdown);
 installDiagramFences(markdown);
+const fieldMarkdown = createFieldMarkdown(MarkdownIt);
 
 function isSafeMarkdownLink(href) {
   try {
@@ -111,8 +113,11 @@ Options:
                      answers match). Cannot be combined with --json, --file, or --recent.
 
 Question-writing guidance:
-  Write questions in simple technical English. Include all relevant context in the question,
-  option descriptions, or a supporting Markdown document.
+  Write questions in simple technical English. Put the question alone in "prompt": one short
+  sentence, shown as the bold heading, plain text. Put background in the question's "description"
+  (shown under the prompt in normal weight), the evidence trail (ids, file names,
+  timestamps) in "source" (shown small in a closed fold), the choices in option labels, and long
+  reference material in a supporting Markdown document.
   You can batch several related questions in one payload. A payload with one question is also valid.
   Single and multiple-choice questions show an Other free-text option by default. There is no need
   to ask for it. Set "allowOther": false on a question to turn it off.
@@ -125,7 +130,9 @@ Payload schema (version must be 1):
     "questions": [
       {
         "id": "unique non-empty string",
-        "prompt": "non-empty string",
+        "prompt": "non-empty string",              // plain text, the bold heading: the question alone, one short sentence
+        "description": "optional string",           // background shown under the prompt in normal weight, exactly as written: paragraphs, **bold**, inline code, "- " lists after a blank line. Commentable.
+        "source": "optional string",                // audit trail (ids, files, dates), plain text, shown small inside a closed fold labelled Source
         "type": "single" | "multiple" | "text" | "quiz",
         "required": true | false,                 // optional, defaults to false
         "options": [{                              // required for single, multiple, and quiz
@@ -150,17 +157,24 @@ Payload schema (version must be 1):
     }]
   }
 
+Feature flags (a caller that must work with older installs probes this help text for them):
+  ${FEATURES.join(' ')}
+  An ask-questions without these flags accepts a payload that carries "description" or "source"
+  but does not show them, so a caller must not rely on them without the flags.
+
 Document rules:
   Document ids are unique non-empty strings. Document titles are non-empty strings. Each document
   has exactly one of markdown or path. Document paths are relative to the payload file directory
   for --file, and to the current directory for --json or stdin. Lexical and symbolic-link checks
   keep paths in that base directory. Files are read into memory before the server starts; the
-  server never serves arbitrary files. The message and documents accept Markdown. Markdown raw
+  server never serves arbitrary files. The message and documents accept Markdown; a question's
+  description accepts only paragraphs, **bold**, inline code and lists and shows everything else as typed,
+  and its source is plain text. Markdown raw
   HTML is disabled. Unsafe link schemes are neutralized.
 
 Pictures (expected when the question is about a design choice, a flow, or a re-taught quiz miss):
   Show the picture in the message or in a document; a diagram beats a paragraph of description.
-  Three forms work in any Markdown field (the message and documents):
+  Three forms work in the message and in documents:
     Mermaid diagram   a fenced block tagged mermaid, drawn as a diagram in the page:
                         \`\`\`mermaid
                         flowchart LR
@@ -180,7 +194,8 @@ Pictures (expected when the question is about a design choice, a flow, or a re-t
                       references, and only from inside that directory. A missing file, a path
                       that leaves the directory (.. or a symbolic link out), or another file type
                       stops the launch with an error.
-  Option descriptions and prompts are plain text, so put pictures in the message or a document.
+  Option descriptions, prompts, and a question's description and source are plain text, so put pictures
+  in the message or a document.
 
 Launching from an agent:
   Run the command in the foreground of a harness background task (for example Bash with
@@ -240,7 +255,7 @@ Durable answers:
 Annotations:
   The person answering can comment directly on the text they are reading -- not only answer the
   questions. Three surfaces are annotatable: supporting documents, the introductory message, and
-  question prompts together with their option descriptions. Anchoring is block level: a paragraph,
+  question prompts together with their option descriptions and a question's description. Anchoring is block level: a paragraph,
   heading, list item, or code block is the smallest unit that can be marked up, not an arbitrary
   character range within one. A comment always has both a highlight and text explaining it; there
   is no highlight-only action. Annotating is always optional and never blocks Submit.
@@ -267,7 +282,9 @@ Annotations:
   message and documents keys are the source Markdown line range the annotated block came from
   (e.g. "2-3"); this is the caller's own document, so that range is directly usable against it.
   question/option keys are the question id and option value, since prompts and option descriptions
-  never pass through a Markdown renderer and have no line range.
+  never pass through a Markdown renderer and have no line range. A question's description is
+  drawn in blocks (paragraphs, list items), so a comment on it arrives as "description":{"<block key>":"..."} under the question,
+  with the block key as for the message. The source fold is not commentable.
   The server, not the browser, is the authority on each block's plain text: a submitted annotation
   is rejected (the same 400 a malformed answer gets) unless stripping its CriticMarkup markers
   reproduces that text exactly.
@@ -377,11 +394,28 @@ async function readPayload(args) {
     return { id: document.id, title: document.title, ...(document.optIn ? { optIn: true } : {}), ...(await renderMarkdown(sourceMarkdown)) };
   }));
   const message = payload.message ? await renderMarkdown(payload.message) : undefined;
+  // A question's description is drawn by a small renderer of its own (lib/fieldMarkdown.js) so it reads exactly as written; the source is
+  // escaped plain text. Only the description is annotatable (its block text becomes an anchor); the source is audit text.
+  // A question without either field is sent to the page exactly as the caller wrote it.
+  const descriptionAnchors = new Map();
+  const pageQuestions = await Promise.all(payload.questions.map(async (question) => {
+    if (question.description === undefined && question.source === undefined) return question;
+    const view = { ...question };
+    if (question.description !== undefined) {
+      const rendered = renderFieldDescription(fieldMarkdown, question.description);
+      view.descriptionHtml = rendered.html;
+      view.descriptionBlockText = rendered.blockText;
+      descriptionAnchors.set(question.id, rendered.blockText);
+    }
+    if (question.source !== undefined) view.sourceHtml = renderFieldSource(question.source);
+    return view;
+  }));
   const anchors = {
     message: message?.blockText ?? null,
     documents: Object.fromEntries(documents.map((document) => [document.id, document.blockText])),
+    questions: Object.fromEntries(descriptionAnchors),
   };
-  return { payload, documents, messageHtml: message?.html, messageBlockText: message?.blockText, anchors, images };
+  return { payload, pageQuestions, documents, messageHtml: message?.html, messageBlockText: message?.blockText, anchors, images };
 }
 
 function send(response, status, contentType, body) {
@@ -613,7 +647,7 @@ export function resolveBindAddress(useTailnet, { execFileFn = execFile, write = 
   });
 }
 
-async function serve(payload, documents, messageHtml, messageBlockText, anchors, { noOpen, ding, askerPath, askerTmuxWindow, tailnet, images }) {
+async function serve(payload, documents, messageHtml, messageBlockText, anchors, { noOpen, ding, askerPath, askerTmuxWindow, tailnet, images, pageQuestions = payload.questions }) {
   const metadata = askerMetadata(askerPath, askerTmuxWindow);
   const token = randomBytes(24).toString('hex');
   const index = await staticFile('index.html');
@@ -673,7 +707,7 @@ async function serve(payload, documents, messageHtml, messageBlockText, anchors,
         response.end(data);
         return;
       }
-      if (request.method === 'GET' && suffix === '/api/session') return send(response, 200, 'application/json; charset=utf-8', JSON.stringify({ title: payload.title, messageHtml, messageBlockText, questions: payload.questions, documents, ...metadata }));
+      if (request.method === 'GET' && suffix === '/api/session') return send(response, 200, 'application/json; charset=utf-8', JSON.stringify({ title: payload.title, messageHtml, messageBlockText, questions: pageQuestions, documents, ...metadata }));
       if (request.method === 'POST' && suffix === '/api/submit') {
         const body = await requestBody(request);
         const answers = validateAnswers(payload, body.answers);
@@ -779,8 +813,8 @@ export async function main(argv = process.argv.slice(2)) {
     }
     const askerPath = process.cwd();
     const askerTmuxWindow = await lookupTmuxWindow();
-    const { payload, documents, messageHtml, messageBlockText, anchors, images } = await readPayload(args);
-    const result = await serve(payload, documents, messageHtml, messageBlockText, anchors, { ...args, askerPath, askerTmuxWindow, images });
+    const { payload, pageQuestions, documents, messageHtml, messageBlockText, anchors, images } = await readPayload(args);
+    const result = await serve(payload, documents, messageHtml, messageBlockText, anchors, { ...args, askerPath, askerTmuxWindow, images, pageQuestions });
     process.stdout.write(`${JSON.stringify(result)}\n`);
     return result.status === 'submitted' ? 0 : 2;
   } catch (error) {

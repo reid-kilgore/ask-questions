@@ -1,4 +1,4 @@
-import { attachDocument, attachMessage, attachOption, attachPrompt, buildAnnotationsPayload, listAnnotations, onAnnotationsChanged, openEditPopup, removeAnnotation, scrollToAnnotation } from './annotate.js';
+import { attachDescription, attachDocument, attachMessage, attachOption, attachPrompt, buildAnnotationsPayload, listAnnotations, onAnnotationsChanged, openEditPopup, removeAnnotation, scrollToAnnotation } from './annotate.js';
 
 const session = await fetch('api/session').then(async (response) => {
   if (!response.ok) throw new Error('The local session is unavailable.');
@@ -231,6 +231,20 @@ session.questions.forEach((question, questionIndex) => {
     textContent: question.required ? 'Required' : 'Optional',
   }));
   card.append(legend);
+  // The prompt above is the question alone. Background (Markdown) and the audit trail (folded) sit under it.
+  if (question.descriptionHtml !== undefined) {
+    const description = create('div', { className: 'question-description' });
+    attachDescription(description, question.id, question.descriptionHtml, question.descriptionBlockText);
+    card.append(description);
+  }
+  if (question.sourceHtml !== undefined) {
+    const sourceFold = create('details', { className: 'question-source' });
+    sourceFold.append(create('summary', { textContent: 'Source' }));
+    const sourceBody = create('div', { className: 'question-source-body' });
+    sourceBody.innerHTML = question.sourceHtml;
+    sourceFold.append(sourceBody);
+    card.append(sourceFold);
+  }
 
   const notesLabel = create('label', { className: 'notes-label', textContent: 'Notes for the agent' });
   const notesTextarea = create('textarea', {
@@ -314,6 +328,7 @@ function describeKey(key) {
   const question = session.questions.find((item) => item.id === rest[0]);
   const index = session.questions.indexOf(question);
   if (scope === 'prompt') return `Question ${index + 1} prompt`;
+  if (scope === 'description') return `Question ${index + 1} background`;
   const option = question?.options?.find((item) => item.value === rest[1]);
   return `Question ${index + 1} option: ${option?.label ?? rest[1]}`;
 }
@@ -331,6 +346,7 @@ function annotationEntries() {
   }
   for (const [questionId, entry] of Object.entries(payload.questions ?? {})) {
     if (entry.prompt) entries.push({ label: describeKey(['prompt', questionId]), text: entry.prompt });
+    for (const text of Object.values(entry.description ?? {})) entries.push({ label: describeKey(['description', questionId]), text });
     for (const [optionValue, text] of Object.entries(entry.options ?? {})) {
       entries.push({ label: describeKey(['option', questionId, optionValue]), text });
     }
@@ -1004,7 +1020,7 @@ function jumpToAnnotation(entry) {
   const [scope] = entry.key;
   if (scope === 'document') { selectDocument(entry.key[1]); }
   else if (scope === 'message') { if (screens[currentScreen].type !== 'context') selectDocument('context'); }
-  else if (scope === 'prompt' || scope === 'option') {
+  else if (scope === 'prompt' || scope === 'description' || scope === 'option') {
     const question = session.questions.find((item) => item.id === entry.key[1]);
     const target = screens.findIndex((screenItem) => screenItem.type === 'question' && session.questions[screenItem.index].id === question?.id);
     if (target !== -1) goToScreen(target);
@@ -1035,7 +1051,7 @@ function renderAnnotationPanel() {
     editButton.addEventListener('click', () => {
       if (entry.key[0] === 'document') selectDocument(entry.key[1]);
       else if (entry.key[0] === 'message') { if (screens[currentScreen].type !== 'context') selectDocument('context'); }
-      else if (entry.key[0] === 'prompt' || entry.key[0] === 'option') {
+      else if (entry.key[0] === 'prompt' || entry.key[0] === 'description' || entry.key[0] === 'option') {
         const question = session.questions.find((item) => item.id === entry.key[1]);
         const target = screens.findIndex((screenItem) => screenItem.type === 'question' && session.questions[screenItem.index].id === question?.id);
         if (target !== -1) goToScreen(target);

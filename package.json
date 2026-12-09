@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check bin/ask-questions.js && node --check lib/contract.js && node --check lib/blockAnchor.js && node --check lib/pictures.js && node --check web/app.js && node --check web/annotate.js"
+    "check": "node --check bin/ask-questions.js && node --check lib/contract.js && node --check lib/blockAnchor.js && node --check lib/pictures.js && node --check lib/fieldMarkdown.js && node --check web/app.js && node --check web/annotate.js"
   },
   "dependencies": {
     "criticmarkup": "file:../criticmarkup",

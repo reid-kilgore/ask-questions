@@ -315,3 +315,47 @@ test('final thoughts are optional, trimmed, a string, and at most 10000 characte
   assert.throws(() => validateFinalThoughts('x'.repeat(10001)), ContractError);
   assert.equal(validateFinalThoughts('x'.repeat(10000)).length, 10000);
 });
+
+// --- Question description and source (optional Markdown fields under the prompt) ---
+
+test('accepts description and source on any question type, and an old payload without them is unchanged', () => {
+  const described = { version: 1, questions: [
+    { id: 'a', prompt: 'Ship it?', type: 'single', description: 'Two **facts**.\n\n- one\n- two', source: 'set `abc`, 2026-12-08', options: [{ value: 'y', label: 'Yes' }] },
+    { id: 'b', prompt: 'Why?', type: 'text', description: 'Background.' },
+  ] };
+  assert.equal(validatePayload(described), described);
+  assert.equal(Object.hasOwn(payload.questions[0], 'description'), false);
+  assert.equal(validatePayload(payload), payload);
+});
+
+test('rejects an empty or non-string description or source', () => {
+  for (const field of ['description', 'source']) {
+    for (const bad of ['', 7, null, ['x']]) {
+      const bad1 = { version: 1, questions: [{ id: 'a', prompt: 'Q?', type: 'text', [field]: bad }] };
+      assert.throws(() => validatePayload(bad1), (error) => error instanceof ContractError && error.issues.some((item) => item.location === `questions[0].${field}`));
+    }
+  }
+});
+
+const describedPayload = {
+  version: 1,
+  questions: [{ id: 'q', prompt: 'Ship it?', type: 'text', description: 'First para.\n\nSecond para.' }, { id: 'plain', prompt: 'Plain?', type: 'text' }],
+};
+const describedAnchors = { message: null, documents: {}, questions: { q: { '0-1': 'First para.', '2-3': 'Second para.' } } };
+
+test('accepts a comment on a question description block and keeps it under questions.<id>.description', () => {
+  const result = validateAnnotations(describedPayload, describedAnchors, { questions: { q: { description: { '2-3': 'Second {==para==}{>>why<<}.' } } } });
+  assert.deepEqual(result, { questions: { q: { description: { '2-3': 'Second {==para==}{>>why<<}.' } } } });
+});
+
+test('rejects a description comment on an unknown block, altered text, a question with no description, or a non-object', () => {
+  const bad = (annotations) => assert.throws(() => validateAnnotations(describedPayload, describedAnchors, { questions: annotations }), ContractError);
+  bad({ q: { description: { '9-9': 'x' } } });
+  bad({ q: { description: { '0-1': 'Changed {==text==}.' } } });
+  bad({ plain: { description: { '0-1': 'x' } } });
+  bad({ q: { description: 'First para.' } });
+});
+
+test('a description comment is rejected when the anchors carry no questions map (old callers)', () => {
+  assert.throws(() => validateAnnotations(describedPayload, { message: null, documents: {} }, { questions: { q: { description: { '0-1': 'First para.' } } } }), ContractError);
+});

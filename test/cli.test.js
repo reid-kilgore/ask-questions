@@ -73,7 +73,7 @@ test('help is a self-sufficient agent contract', async () => {
       'Write questions in simple technical English.',
       'You can batch several related questions in one payload.',
       'A payload with one question is also valid.',
-      'option descriptions, or a supporting Markdown document.',
+      'reference material in a supporting Markdown document.',
       'Payload schema (version must be 1):',
       '"message": "optional non-empty Markdown string"',
       '"type": "single" | "multiple" | "text" | "quiz"',
@@ -90,7 +90,7 @@ test('help is a self-sufficient agent contract', async () => {
       'Document paths are relative',
       'Lexical and symbolic-link checks',
       'keep paths in that base directory.',
-      'The message and documents accept',
+      'The message and documents accept Markdown; a question\'s',
       'Unsafe link schemes are neutralized.',
       'stdout contains exactly one JSON value',
       '"answers":{"question-id":{"value":"...","notes":"..."}}',
@@ -1112,4 +1112,76 @@ test('presence: the refusal warns when the payload holds a quiz question, which 
     await session.closed;
     assert.match(session.output().stderr, /tg ask rejects type "quiz"/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('help documents the question description and source fields and carries the feature flags askd probes', async () => {
+  const session = startCli(['--help']);
+  try {
+    await session.closed;
+    const { stdout } = session.output();
+    assert.match(stdout, /"description": "optional string"/);
+    assert.match(stdout, /"source": "optional string"/);
+    assert.match(stdout, /^  question-description question-source$/m);
+    assert.match(stdout, /Put the question alone in "prompt"/);
+    assert.doesNotMatch(stdout, /Option descriptions and prompts are plain text, so put pictures in the message or a document\./);
+  } finally {
+    await stopChild(session);
+  }
+});
+
+test('session draws a question description with the small field renderer and its source as escaped text, and leaves a plain question untouched', async () => {
+  const input = JSON.stringify({
+    version: 1,
+    questions: [
+      { id: 'd', prompt: 'Ship it?', type: 'text', description: 'First **bold** para.\n\n- one\n- two\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))', source: 'set `abc123`, <img src=x onerror=alert(1)>' },
+      { id: 'p', prompt: 'Plain?', type: 'text' },
+    ],
+  });
+  const session = startCli(['--no-open', '--no-ding'], input);
+  try {
+    const url = await waitForUrl(session);
+    const data = await fetch(`${url}api/session`).then((response) => response.json());
+    const [described, plain] = data.questions;
+    assert.equal(described.prompt, 'Ship it?');
+    assert.match(described.descriptionHtml, /<strong>bold<\/strong>/);
+    assert.match(described.descriptionHtml, /<ul data-block="[^"]+">/);
+    assert.doesNotMatch(described.descriptionHtml, /<script/i);
+    assert.doesNotMatch(described.descriptionHtml, /href="javascript:/i);
+    assert.equal(described.descriptionBlockText['0-1'], 'First bold para.');
+    assert.doesNotMatch(described.descriptionHtml, /<a[\s>]/);
+    assert.match(described.descriptionHtml, /\[bad\]\(javascript:alert\(1\)\)/);
+    assert.equal(described.sourceHtml, 'set `abc123`, &lt;img src=x onerror=alert(1)&gt;');
+    assert.deepEqual(plain, { id: 'p', prompt: 'Plain?', type: 'text' });
+    await fetch(`${url}api/cancel`, { method: 'POST' });
+    await session.closed;
+  } finally {
+    await stopChild(session);
+  }
+});
+
+test('a comment on a question description is accepted against the server block text and returned in the result', async () => {
+  const input = JSON.stringify({ version: 1, questions: [{ id: 'd', prompt: 'Ship it?', type: 'text', description: 'First para.\n\nSecond para.' }] });
+  const session = startCli(['--no-open', '--no-ding'], input);
+  try {
+    const url = await waitForUrl(session);
+    const data = await fetch(`${url}api/session`).then((response) => response.json());
+    const [firstId, secondId] = Object.keys(data.questions[0].descriptionBlockText);
+    const rejected = await fetch(`${url}api/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: [{ questionId: 'd', value: 'yes', notes: '' }], annotations: { questions: { d: { description: { [firstId]: 'Altered {==para==}{>>x<<}.' } } } } }),
+    });
+    assert.equal(rejected.status, 400);
+    const response = await fetch(`${url}api/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: [{ questionId: 'd', value: 'yes', notes: '' }], annotations: { questions: { d: { description: { [secondId]: 'Second {==para==}{>>why?<<}.' } } } } }),
+    });
+    assert.equal(response.status, 200);
+    await session.closed;
+    const result = JSON.parse(session.output().stdout);
+    assert.deepEqual(result.annotations, { questions: { d: { description: { [secondId]: 'Second {==para==}{>>why?<<}.' } } } });
+  } finally {
+    await stopChild(session);
+  }
 });

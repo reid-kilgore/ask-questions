@@ -20,7 +20,7 @@ import { insertAnnotation } from './vendor/criticmarkup.js';
 
 // keyString/target: every annotatable thing has a small array key —
 // ['message', blockId], ['document', documentId, blockId],
-// ['prompt', questionId], or ['option', questionId, optionValue] — turned
+// ['description', questionId, blockId], ['prompt', questionId], or ['option', questionId, optionValue] — turned
 // into a string for Map lookups and back out when building the result.
 const keyString = (key) => JSON.stringify(key);
 
@@ -288,6 +288,17 @@ export function attachDocument(el, documentItem) {
   reset();
 }
 
+// A question's description is Markdown rendered by the server, so it anchors by block like the message does.
+export function attachDescription(el, questionId, html, blockText) {
+  const reset = () => {
+    el.innerHTML = html;
+    hydrateBlocks(el, blockText, ['description', questionId], reset);
+  };
+  el.dataset.annotateScope = 'description';
+  el.dataset.questionId = questionId;
+  reset();
+}
+
 export function attachPrompt(el, questionId, text) {
   const key = ['prompt', questionId];
   const reset = () => {
@@ -325,6 +336,13 @@ function resolveTarget(node) {
     const blockEl = el.closest('[data-block]');
     if (!blockEl || !scopeEl.contains(blockEl)) return null;
     const key = scope === 'message' ? ['message', blockEl.dataset.block] : ['document', scopeEl.dataset.annotateDocument, blockEl.dataset.block];
+    const target = targets.get(keyString(key));
+    return target ? { key, root: blockEl } : null;
+  }
+  if (scope === 'description') {
+    const blockEl = el.closest('[data-block]');
+    if (!blockEl || !scopeEl.contains(blockEl)) return null;
+    const key = ['description', scopeEl.dataset.questionId, blockEl.dataset.block];
     const target = targets.get(keyString(key));
     return target ? { key, root: blockEl } : null;
   }
@@ -661,7 +679,7 @@ export function buildAnnotationsPayload() {
 export function assembleAnnotations(storeMap, targetsMap) {
   const message = new Map();
   const documents = new Map(); // documentId -> Map(blockId -> text)
-  const questions = new Map(); // questionId -> { prompt?, options?: Map(optionValue -> text) }
+  const questions = new Map(); // questionId -> { prompt?, description?: Map(blockId -> text), options?: Map(optionValue -> text) }
 
   for (const [key, ranges] of storeMap) {
     if (ranges.length === 0) continue;
@@ -681,6 +699,12 @@ export function assembleAnnotations(storeMap, targetsMap) {
       const entry = questions.get(rest[0]) ?? {};
       entry.prompt = text;
       questions.set(rest[0], entry);
+    } else if (scope === 'description') {
+      const [questionId, blockId] = rest;
+      const entry = questions.get(questionId) ?? {};
+      entry.description ??= new Map();
+      entry.description.set(blockId, text);
+      questions.set(questionId, entry);
     } else if (scope === 'option') {
       const [questionId, optionValue] = rest;
       const entry = questions.get(questionId) ?? {};
@@ -699,6 +723,7 @@ export function assembleAnnotations(storeMap, targetsMap) {
     result.questions = Object.fromEntries([...questions].map(([questionId, entry]) => {
       const value = {};
       if (entry.prompt !== undefined) value.prompt = entry.prompt;
+      if (entry.description) value.description = Object.fromEntries(entry.description);
       if (entry.options) value.options = Object.fromEntries(entry.options);
       return [questionId, value];
     }));
