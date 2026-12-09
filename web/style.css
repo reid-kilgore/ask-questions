@@ -94,7 +94,7 @@ button:focus-visible { outline: 3px solid #9bcebc; outline-offset: 2px; }
 button:disabled { cursor: default; opacity: .55; }
 button.secondary { background: #e8eeeb; color: #263630; }
 button.primary { background: #276755; color: #fff; }
-.summary { margin: 18px 0; padding: 12px; border-left: 4px solid #bf4b36; border-radius: 4px; background: #fff2ee; color: #6f291e; }
+.summary { margin: 18px 0; padding: 12px; border: 2px solid #bf4b36; border-radius: 4px; background: #fff2ee; color: #6f291e; }
 .review-card { margin: 20px 0; padding: 26px; border: 1px solid #d5dfda; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgb(23 32 39 / 3%); }
 .review-card h2 { margin-bottom: 6px; font-size: 1.4rem; }
 .final-thoughts { display: block; margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2e8e5; font-weight: 700; }
@@ -366,7 +366,7 @@ body.quiz-mode .rail, body.quiz-mode .rail:hover .rail-items, body.quiz-mode .ra
 body.quiz-mode .app-header { background: var(--q-band); border-bottom-color: var(--q-accent); color: var(--q-band-text); }
 body.quiz-mode .app-title::before { content: "QUIZ"; margin-right: 10px; padding: 3px 8px; border-radius: 5px; background: var(--q-accent); color: var(--q-accent-text); font-size: .72rem; font-weight: 800; letter-spacing: .1em; vertical-align: middle; }
 body.quiz-mode .asker-path, body.quiz-mode .asker-tmux-window, body.quiz-mode .icon-button, body.quiz-mode .annotation-panel-toggle { background: rgb(255 255 255 / 16%); color: var(--q-band-text); }
-body.quiz-mode .question-card, body.quiz-mode .review-card { background: var(--q-card); border-color: var(--q-border); border-left: 5px solid var(--q-accent); }
+body.quiz-mode .question-card, body.quiz-mode .review-card { background: var(--q-card); border: 2px solid var(--q-accent); }
 body.quiz-mode .eyebrow, body.quiz-mode .review-item h3 { color: var(--q-accent); }
 body.quiz-mode .message, body.quiz-mode .notes-label, body.quiz-mode .review-message, body.quiz-mode .review-label, body.quiz-mode .optional, body.quiz-mode .copy-status { color: var(--q-muted); }
 body.quiz-mode .message a { color: var(--q-accent); }
