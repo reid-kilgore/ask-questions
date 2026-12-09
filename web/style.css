@@ -68,6 +68,8 @@ legend { padding: 0 6px; font-size: 1.05rem; font-weight: 700; line-height: 1.4;
 .option { display: flex; align-items: flex-start; gap: 10px; padding: 11px; border: 1px solid #dde5e1; border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
 .option:has(input:checked) { border-color: #4d7b6e; background: #f1f8f5; }
 .option > * { min-width: 0; }
+/* The answer's tick box or round button never shrinks: with min-width 0 a long answer squeezed it, so one row showed a dot and the next a full box (Reid, 2026-12-09). */
+.option > input[type=radio], .option > input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 2px 0 0; }
 .option small { display: block; margin-top: 3px; color: #60706b; }
 textarea, .other-value { width: 100%; margin-top: 14px; padding: 10px; border: 1px solid #bfcac5; border-radius: 7px; background: #fff; color: inherit; font: inherit; }
 textarea { display: block; }
