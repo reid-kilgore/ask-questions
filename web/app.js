@@ -70,10 +70,31 @@ const askerPath = document.querySelector('#asker-path');
 askerPath.textContent = session.askerPath;
 askerPath.title = 'Click to copy';
 askerPath.addEventListener('click', () => navigator.clipboard?.writeText(session.askerPath).catch(() => {}));
-if (session.askerTmuxWindow) {
-  const askerTmuxWindow = document.querySelector('#asker-tmux-window');
-  askerTmuxWindow.textContent = `tmux: ${session.askerTmuxWindow}`;
-  askerTmuxWindow.hidden = false;
+// The asking session: an "Open in Rex" link when the server sent one, else its tmux address as text (Reid, typed in the TOOLING pane, 2026-12-16:
+// "I would like it to be the open in Rex button instead"). The link goes to the rex-focus helper on the laptop of the browser that clicks; it
+// brings the asking session's window to the front, on either laptop. Only a link to that helper is ever shown.
+function rexFocusHref(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return u.origin === 'http://127.0.0.1:18796' && u.pathname === '/focus' && !u.hash ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+const askerChip = document.querySelector('#asker-tmux-window');
+const askerFocusHref = rexFocusHref(session.askerFocusUrl);
+if (askerFocusHref) {
+  const link = document.createElement('a');
+  link.className = 'asker-rex-open';
+  link.href = askerFocusHref;
+  link.referrerPolicy = 'origin'; // the helper serves a click only from the page origin it knows
+  link.textContent = 'Open in Rex';
+  link.title = `Bring the asking session to the front in your Rex app${session.askerTmuxWindow ? ` (${session.askerTmuxWindow})` : ''}`;
+  askerChip.replaceChildren(link);
+  askerChip.hidden = false;
+} else if (session.askerTmuxWindow) {
+  askerChip.textContent = `tmux: ${session.askerTmuxWindow}`;
+  askerChip.hidden = false;
 }
 
 const hasContext = Boolean(session.messageHtml);
