@@ -33,6 +33,9 @@ body { margin: 0; }
 .header-chips { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 8px; overflow: hidden; }
 .asker-path { flex: 0 1 auto; min-width: 0; padding: 3px 6px; border-radius: 4px; background: #e8eeeb; color: #263630; font-size: .82rem; cursor: copy; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asker-tmux-window { flex: 0 1 auto; min-width: 0; padding: 3px 6px; border-radius: 4px; background: #f1f8f5; color: #355147; font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asker-tmux-window .asker-rex-open { color: inherit; font-weight: 600; text-decoration: none; }
+.asker-tmux-window .asker-rex-open:focus-visible { text-decoration: underline; }
+@media (hover: hover) { .asker-tmux-window .asker-rex-open:hover { text-decoration: underline; } }
 .header-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 8px; }
 .icon-button { padding: 8px 10px; background: #e8eeeb; color: #263630; font-size: 1rem; line-height: 1; }
 @media (hover: hover) { .icon-button:hover:not(:disabled) { filter: none; background: #dde7e2; } }
